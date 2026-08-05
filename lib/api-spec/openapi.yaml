@@ -10,6 +10,12 @@ servers:
 tags:
   - name: health
     description: Health operations
+  - name: profile
+    description: Farmer profile operations
+  - name: advisories
+    description: Crop advisory operations
+  - name: dashboard
+    description: Dashboard summary operations
 paths:
   /healthz:
     get:
@@ -24,6 +30,129 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /v1/auth/sync-profile:
+    post:
+      operationId: syncProfile
+      tags: [profile]
+      summary: Save the authenticated farmer profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProfileInput"
+      responses:
+        "200":
+          description: Saved profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Profile"
+        "400":
+          description: Invalid profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/advisories:
+    get:
+      operationId: listAdvisories
+      tags: [advisories]
+      summary: List the farmer's saved advisories
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 10
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: category
+          in: query
+          schema:
+            type: string
+            enum: [disease_pest, nutrient_deficiency, irrigation_plan, general_health]
+        - name: severity
+          in: query
+          schema:
+            type: string
+            enum: [low, medium, high, critical]
+      responses:
+        "200":
+          description: Advisory history
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdvisoryList"
+    post:
+      operationId: generateAdvisory
+      tags: [advisories]
+      summary: Generate and save an AI crop advisory
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdvisoryInput"
+      responses:
+        "201":
+          description: Generated advisory
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Advisory"
+        "400":
+          description: Invalid advisory input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/advisories/{id}:
+    get:
+      operationId: getAdvisory
+      tags: [advisories]
+      summary: Get one saved advisory
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Advisory detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Advisory"
+        "404":
+          description: Advisory not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/dashboard/summary:
+    get:
+      operationId: getDashboardSummary
+      tags: [dashboard]
+      summary: Get dashboard metrics and recent advisory activity
+      responses:
+        "200":
+          description: Dashboard summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardSummary"
 components:
   schemas:
     HealthStatus:
@@ -33,4 +162,196 @@ components:
           type: string
       required:
         - status
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+      required: [error]
+    Profile:
+      type: object
+      properties:
+        id:
+          type: string
+        fullName:
+          type: string
+        farmName:
+          type: string
+        locationRegion:
+          type: string
+        primarySoilType:
+          type: string
+        totalAcreage:
+          type: number
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, fullName, farmName, locationRegion, primarySoilType, totalAcreage, createdAt]
+    ProfileInput:
+      type: object
+      properties:
+        fullName:
+          type: string
+          minLength: 2
+        farmName:
+          type: string
+          minLength: 2
+        locationRegion:
+          type: string
+          minLength: 2
+        primarySoilType:
+          type: string
+          enum: [clay, silty_loam, sandy, peat, chalky]
+        totalAcreage:
+          type: number
+          minimum: 0
+      required: [fullName, farmName, locationRegion, primarySoilType, totalAcreage]
+    AdvisoryInput:
+      type: object
+      properties:
+        cropType:
+          type: string
+          minLength: 2
+        growthStage:
+          type: string
+          enum: [germination, vegetative, flowering, fruiting, maturity]
+        acreage:
+          type: number
+          exclusiveMinimum: 0
+        soilType:
+          type: string
+          enum: [clay, silty_loam, sandy, peat, chalky]
+        soilPh:
+          type: ["number", "null"]
+          minimum: 0
+          maximum: 14
+        irrigationMethod:
+          type: string
+          enum: [drip, sprinkler, flood, rainfed]
+        observedSymptoms:
+          type: string
+          minLength: 5
+        primaryCategory:
+          type: string
+          enum: [disease_pest, nutrient_deficiency, irrigation_plan, general_health]
+      required: [cropType, growthStage, acreage, soilType, irrigationMethod, observedSymptoms, primaryCategory]
+    Diagnosis:
+      type: object
+      properties:
+        possibleIssue:
+          type: string
+        confidenceScore:
+          type: number
+        keyIdentifiers:
+          type: array
+          items:
+            type: string
+      required: [possibleIssue, confidenceScore, keyIdentifiers]
+    ActionStep:
+      type: object
+      properties:
+        step:
+          type: integer
+        timeframe:
+          type: string
+        action:
+          type: string
+        category:
+          type: string
+      required: [step, timeframe, action, category]
+    FertilizerSchedule:
+      type: object
+      properties:
+        recommendedFormula:
+          type: string
+        dosagePerAcre:
+          type: string
+        applicationMethod:
+          type: string
+      required: [recommendedFormula, dosagePerAcre, applicationMethod]
+    IrrigationAdvice:
+      type: object
+      properties:
+        frequency:
+          type: string
+        waterVolumeM3PerAcre:
+          type: number
+      required: [frequency, waterVolumeM3PerAcre]
+    Advisory:
+      type: object
+      properties:
+        id:
+          type: string
+        cropType:
+          type: string
+        growthStage:
+          type: string
+        category:
+          type: string
+        fieldParameters:
+          type: object
+          additionalProperties: true
+        severity:
+          type: string
+          enum: [low, medium, high, critical]
+        title:
+          type: string
+        summary:
+          type: string
+        diagnosis:
+          $ref: "#/components/schemas/Diagnosis"
+        actionPlan:
+          type: array
+          items:
+            $ref: "#/components/schemas/ActionStep"
+        fertilizerSchedule:
+          $ref: "#/components/schemas/FertilizerSchedule"
+        irrigationAdvice:
+          $ref: "#/components/schemas/IrrigationAdvice"
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, cropType, growthStage, category, fieldParameters, severity, title, summary, diagnosis, actionPlan, fertilizerSchedule, irrigationAdvice, createdAt]
+    AdvisoryList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Advisory"
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        total:
+          type: integer
+      required: [items, page, pageSize, total]
+    SeverityCount:
+      type: object
+      properties:
+        severity:
+          type: string
+        count:
+          type: integer
+      required: [severity, count]
+    DashboardSummary:
+      type: object
+      properties:
+        totalAdvisories:
+          type: integer
+        highPriorityCount:
+          type: integer
+        activeCrops:
+          type: integer
+        averageConfidence:
+          type: number
+        severityBreakdown:
+          type: array
+          items:
+            $ref: "#/components/schemas/SeverityCount"
+        recentAdvisories:
+          type: array
+          items:
+            $ref: "#/components/schemas/Advisory"
+      required: [totalAdvisories, highPriorityCount, activeCrops, averageConfidence, severityBreakdown, recentAdvisories]
 

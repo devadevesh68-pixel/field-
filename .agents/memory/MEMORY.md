@@ -1,0 +1,1 @@
+- [AgriSmart platform choices](agrismart-platform.md) — Clerk + managed PostgreSQL + server-only Gemini key replace unavailable Supabase/managed AI setup.
