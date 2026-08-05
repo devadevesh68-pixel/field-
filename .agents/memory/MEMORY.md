@@ -1,2 +1,3 @@
 - [AgriSmart platform choices](agrismart-platform.md) — Clerk + managed PostgreSQL + server-only Gemini key replace unavailable Supabase/managed AI setup.
 - [Artifact preview routing](artifact-preview-routing.md) — path-mounted API artifacts must answer their base path as well as deeper health endpoints.
+- [Gemini advisory runtime](gemini-advisory-runtime.md) — preserve field notes with a temporary plan when model availability or quota blocks AI generation.

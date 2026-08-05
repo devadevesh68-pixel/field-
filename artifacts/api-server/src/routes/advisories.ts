@@ -88,6 +88,85 @@ function sendValidationError(res: Response, error: z.ZodError) {
   res.status(400).json({ error: error.issues[0]?.message ?? "Invalid request." });
 }
 
+const advisoryModels = [
+  "gemini-2.5-flash-lite",
+  "gemini-2.0-flash-001",
+  "gemini-2.0-flash",
+] as const;
+
+function parseModelJson(text: string | undefined) {
+  const cleaned = (text ?? "")
+    .trim()
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/, "");
+  return AdvisoryOutputSchema.parse(JSON.parse(cleaned));
+}
+
+function isUnavailableModelError(error: unknown) {
+  const message = error instanceof Error ? error.message : String(error);
+  return message.includes("NOT_FOUND") || message.includes("no longer available");
+}
+
+function isQuotaError(error: unknown) {
+  const message = error instanceof Error ? error.message : String(error);
+  return message.includes("RESOURCE_EXHAUSTED") || message.includes("quota");
+}
+
+function createTemporaryFieldPlan(input: z.infer<typeof GenerateAdvisoryBody>) {
+  const concern =
+    input.primaryCategory === "disease_pest"
+      ? "a possible disease or pest issue"
+      : input.primaryCategory === "nutrient_deficiency"
+        ? "a possible nutrient or root-zone issue"
+        : input.primaryCategory === "irrigation_plan"
+          ? "an irrigation or soil-moisture issue"
+          : "a crop-health issue that needs closer observation";
+
+  return {
+    title: `${input.cropType} field note saved`,
+    summary: `Your observation was saved, but the AI advisory engine is temporarily unavailable because its usage quota has been reached. Review ${concern} with a local agronomist or extension specialist before applying treatment.`,
+    severity: "medium" as const,
+    diagnosis: {
+      possibleIssue: "Needs follow-up observation",
+      confidenceScore: 0.15,
+      keyIdentifiers: [
+        "AI analysis is temporarily unavailable",
+        `Observed symptoms: ${input.observedSymptoms}`,
+        "Confirm the pattern on several plants and check whether it is spreading",
+      ],
+    },
+    actionPlan: [
+      {
+        step: 1,
+        timeframe: "Today",
+        action: "Photograph affected leaves and inspect both sides of several plants for pests, lesions, and changes in new growth.",
+        category: "observe",
+      },
+      {
+        step: 2,
+        timeframe: "Within 48 hours",
+        action: "Check soil moisture and review recent irrigation, weather, fertilizer, and spray records before changing inputs.",
+        category: "verify",
+      },
+      {
+        step: 3,
+        timeframe: "Before treatment",
+        action: "Ask a local extension specialist or crop advisor to confirm the cause before applying fertilizer or crop protection products.",
+        category: "confirm",
+      },
+    ],
+    fertilizerSchedule: {
+      recommendedFormula: "Do not apply until diagnosis is confirmed",
+      dosagePerAcre: "Not applicable",
+      applicationMethod: "Hold treatment",
+    },
+    irrigationAdvice: {
+      frequency: "Maintain the normal schedule; avoid corrective overwatering",
+      waterVolumeM3PerAcre: 0,
+    },
+  };
+}
+
 router.post("/v1/auth/sync-profile", async (req: AuthedRequest, res) => {
   const userId = requireAuth(req, res);
   if (!userId) return;
@@ -204,15 +283,33 @@ Return only valid JSON matching this exact shape:
 }
 Never claim certainty from symptoms alone. Recommend local extension or crop specialist confirmation for high or critical risk.
 Field input: ${JSON.stringify(input)}`;
-    const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
-      contents: prompt,
-      config: {
-        responseMimeType: "application/json",
-        maxOutputTokens: 8192,
-      },
-    });
-    const output = AdvisoryOutputSchema.parse(JSON.parse(response.text ?? ""));
+    let output: z.infer<typeof AdvisoryOutputSchema> | undefined;
+    let lastError: unknown;
+    for (const model of advisoryModels) {
+      try {
+        const response = await ai.models.generateContent({
+          model,
+          contents: prompt,
+          config: {
+            responseMimeType: "application/json",
+            maxOutputTokens: 8192,
+          },
+        });
+        output = parseModelJson(response.text);
+        break;
+      } catch (error) {
+        lastError = error;
+        if (isQuotaError(error)) break;
+        if (!isUnavailableModelError(error)) throw error;
+      }
+    }
+    if (!output) {
+      if (isQuotaError(lastError)) {
+        output = createTemporaryFieldPlan(input);
+      } else {
+        throw lastError ?? new Error("No advisory model was available.");
+      }
+    }
     const id = randomUUID();
     const [saved] = await db
       .insert(advisoriesTable)
@@ -230,6 +327,15 @@ Field input: ${JSON.stringify(input)}`;
     res.status(201).json(toAdvisory(saved));
   } catch (error) {
     req.log?.error({ err: error }, "advisory generation failed");
+    const message = error instanceof Error ? error.message : String(error);
+    if (message.includes("API key") || message.includes("PERMISSION_DENIED")) {
+      res.status(503).json({ error: "The advisory engine is not authorized. Check the server Gemini configuration." });
+      return;
+    }
+    if (isQuotaError(error)) {
+      res.status(429).json({ error: "The advisory engine has reached its usage limit. Add Gemini billing or use a key with available quota, then try again." });
+      return;
+    }
     res.status(502).json({ error: "The advisory engine could not read this field note. Please try again." });
   }
 });
