@@ -353,11 +353,29 @@ a { color: inherit; text-decoration: none; }
 .pulse.online { background: hsl(85 44% 61%); box-shadow: 0 0 0 3px hsl(85 44% 61% / .13); }
 .health-card strong { display: block; margin-top: 12px; font-size: 12px; }
 .health-card small { color: hsl(var(--sidebar-foreground) / .55); display: block; font-size: 11px; line-height: 1.4; margin-top: 4px; }
-.side-profile { display: flex; align-items: center; gap: 10px; padding: 12px 6px 0; border-top: 1px solid hsl(var(--sidebar-border)); }
+.account-menu { position: relative; border-top: 1px solid hsl(var(--sidebar-border)); padding-top: 12px; }
+.side-profile { width: 100%; display: flex; align-items: center; gap: 10px; padding: 0 6px; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; }
 .side-profile .avatar { width: 31px; height: 31px; display: grid; place-items: center; border-radius: 50%; background: hsl(var(--accent)); color: hsl(var(--foreground)); font-family: var(--app-font-mono); font-size: 10px; }
+.side-profile .avatar.large { width: 36px; height: 36px; flex: 0 0 36px; }
 .side-profile strong, .side-profile small { display: block; font-size: 12px; }
 .side-profile small { color: hsl(var(--sidebar-foreground) / .5); font-size: 10px; margin-top: 2px; }
-.side-profile svg { margin-left: auto; color: hsl(var(--sidebar-foreground) / .48); }
+.account-trigger-copy { min-width: 0; overflow: hidden; }
+.account-trigger-copy strong, .account-trigger-copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-profile > svg { margin-left: auto; color: hsl(var(--sidebar-foreground) / .48); transition: transform .2s ease; }
+.side-profile > svg.account-chevron-open { transform: rotate(180deg); }
+.account-popover { position: absolute; z-index: 40; left: 0; right: 0; bottom: calc(100% + 10px); padding: 10px; background: hsl(var(--popover)); color: hsl(var(--popover-foreground)); border: 1px solid hsl(var(--popover-border)); border-radius: 12px; box-shadow: 0 14px 36px hsl(0 0% 0% / .2); }
+.account-popover-heading { display: flex; align-items: center; gap: 9px; padding: 4px 4px 9px; min-width: 0; }
+.account-popover-heading > div:last-child { min-width: 0; overflow: hidden; }
+.account-popover-heading strong, .account-popover-heading small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-popover-heading small { color: hsl(var(--muted-foreground)); font-size: 10px; margin-top: 2px; }
+.account-popover-divider { height: 1px; background: hsl(var(--popover-border)); margin: 2px 0 6px; }
+.account-menu-item { width: 100%; display: flex; align-items: center; gap: 9px; padding: 9px 8px; border: 0; border-radius: 7px; color: inherit; background: transparent; font-size: 12px; text-align: left; cursor: pointer; }
+.account-menu-item:hover { background: hsl(var(--popover-border) / .45); }
+.account-logout { color: hsl(var(--destructive)); }
+.clerk-auth-page { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 32px 20px; background: hsl(var(--background)); background-image: radial-gradient(circle at 12% 6%, hsl(39 87% 66% / .13), transparent 24rem), radial-gradient(circle at 90% 30%, hsl(161 44% 29% / .08), transparent 28rem); }
+.clerk-auth-brand { display: flex; align-items: center; gap: 18px; width: min(440px, 100%); }
+.clerk-auth-brand .brand { font-size: 25px; }
+.clerk-auth-brand .eyebrow { color: hsl(var(--muted-foreground)); margin-left: auto; }
 .main-shell { flex: 1; min-width: 0; }
 .topbar { min-height: 73px; border-bottom: 1px solid hsl(var(--border)); display: flex; align-items: center; justify-content: space-between; padding: 0 5.2vw; background: hsl(var(--background) / .77); backdrop-filter: blur(12px); position: sticky; top: 0; z-index: 20; }
 .topbar-context { display: flex; gap: 20px; align-items: center; }

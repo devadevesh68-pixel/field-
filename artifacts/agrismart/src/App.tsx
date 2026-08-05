@@ -1,12 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
-import { ClerkProvider, SignIn, SignUp, useAuth, useUser } from '@clerk/react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ClerkProvider, SignIn, SignUp, useAuth, useClerk, useUser } from '@clerk/react';
 import { publishableKeyFromHost } from '@clerk/react/internal';
 import { shadcn } from '@clerk/themes';
 import {
   Activity, AlertTriangle, ArrowLeft, ArrowRight, BarChart3, Check,
   ChevronDown, CircleHelp, Droplets, FileText, Filter, Leaf, LogIn,
-  Menu, Search, ShieldCheck, Sprout, Tractor, TriangleAlert, UserRound,
+  LogOut, Menu, Search, ShieldCheck, Sprout, Tractor, TriangleAlert, UserRound,
   Wheat, X, Zap,
 } from 'lucide-react';
 import {
@@ -31,6 +31,42 @@ const clerkProxyUrl = import.meta.env.VITE_CLERK_PROXY_URL;
 const label = (value: string) => value.replaceAll('_', ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 const dateLabel = (value: string) => new Date(value).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 const severityTone = (severity: string) => severity === 'critical' ? 'critical' : severity === 'high' ? 'high' : severity === 'medium' ? 'medium' : 'low';
+const clerkAppearance = {
+  theme: shadcn,
+  cssLayerName: 'clerk',
+  options: {
+    logoPlacement: 'inside' as const,
+    logoLinkUrl: basePath || '/',
+    logoImageUrl: `${window.location.origin}${basePath}/logo.svg`,
+  },
+  variables: {
+    colorPrimary: '#2f6b4f',
+    colorForeground: '#203126',
+    colorMutedForeground: '#68766e',
+    colorBackground: '#fbfaf3',
+    colorInput: '#f4f0e5',
+    colorInputForeground: '#203126',
+    colorNeutral: '#d8d2c2',
+    colorDanger: '#b95143',
+    fontFamily: 'DM Sans',
+    borderRadius: '0.75rem',
+  },
+  elements: {
+    cardBox: 'bg-[#fbfaf3] rounded-2xl w-[440px] max-w-full overflow-hidden',
+    card: '!shadow-none !border-0 !bg-transparent !rounded-none',
+    footer: '!shadow-none !border-0 !bg-transparent !rounded-none',
+    headerTitle: 'text-[#203126]',
+    headerSubtitle: 'text-[#68766e]',
+    socialButtonsBlockButtonText: 'text-[#203126]',
+    formFieldLabel: 'text-[#203126]',
+    footerActionLink: 'text-[#2f6b4f]',
+    footerActionText: 'text-[#68766e]',
+    dividerText: 'text-[#68766e]',
+    formButtonPrimary: 'bg-[#2f6b4f] hover:bg-[#24543e]',
+    formFieldInput: 'bg-[#f4f0e5] text-[#203126] border-[#d8d2c2]',
+    socialButtonsBlockButton: 'border-[#d8d2c2] bg-transparent',
+  },
+};
 
 function Brand() {
   return <Link href="/" className="brand" data-testid="link-brand"><span className="brand-mark"><Wheat size={20} strokeWidth={2.5} /></span><span>Agri<span>Smart</span></span></Link>;
@@ -38,6 +74,52 @@ function Brand() {
 
 function StatusPill({ severity }: { severity: string }) {
   return <span className={`status-pill ${severityTone(severity)}`} data-testid={`status-severity-${severity}`}><span className="status-dot" />{label(severity)} priority</span>;
+}
+
+function userInitials(user: ReturnType<typeof useUser>['user']) {
+  if (!user) return 'AG';
+  const source = user.fullName || user.primaryEmailAddress?.emailAddress || 'AgriSmart';
+  return source
+    .split(/[\s@._-]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase())
+    .join('');
+}
+
+function AccountMenu({ onNavigate }: { onNavigate?: () => void }) {
+  const { user } = useUser();
+  const { signOut } = useClerk();
+  const [open, setOpen] = useState(false);
+  const initials = userInitials(user);
+  const displayName = user?.fullName || user?.primaryEmailAddress?.emailAddress || 'Your account';
+  const email = user?.primaryEmailAddress?.emailAddress;
+  const logout = () => {
+    setOpen(false);
+    onNavigate?.();
+    void signOut({ redirectUrl: basePath || '/' });
+  };
+
+  return <div className="account-menu">
+    <button
+      type="button"
+      className="side-profile account-trigger"
+      onClick={() => setOpen((current) => !current)}
+      aria-expanded={open}
+      aria-haspopup="menu"
+      data-testid="button-account-menu"
+    >
+      <div className="avatar">{initials}</div>
+      <div className="account-trigger-copy"><strong>{displayName}</strong><small>{email || 'Manage your field desk'}</small></div>
+      <ChevronDown size={16} className={open ? 'account-chevron-open' : ''} />
+    </button>
+    {open && <div className="account-popover" role="menu" data-testid="account-menu">
+      <div className="account-popover-heading"><div className="avatar large">{initials}</div><div><strong>{displayName}</strong><small>{email}</small></div></div>
+      <div className="account-popover-divider" />
+      <Link href="/profile" className="account-menu-item" onClick={() => { setOpen(false); onNavigate?.(); }} role="menuitem" data-testid="link-account-profile"><UserRound size={16} /> My profile</Link>
+      <button type="button" className="account-menu-item account-logout" onClick={logout} role="menuitem" data-testid="button-logout"><LogOut size={16} /> Log out</button>
+    </div>}
+  </div>;
 }
 
 function AppShell({ children }: { children: React.ReactNode }) {
@@ -56,7 +138,7 @@ function AppShell({ children }: { children: React.ReactNode }) {
       <nav className="side-nav">{nav.map(({ href, title, icon: Icon }) => <Link key={href} href={href} onClick={() => setOpen(false)} className={`side-link ${location === href ? 'active' : ''}`} data-testid={`link-nav-${title.toLowerCase().replaceAll(' ', '-')}`}><Icon size={18} /><span>{title}</span>{title === 'New advisory' && <span className="nav-plus">+</span>}</Link>)}</nav>
       <div className="sidebar-grow" />
       <div className="health-card"><div className="health-line"><span className={`pulse ${health?.status === 'ok' ? 'online' : ''}`} /><span>Advisory engine</span></div><strong>{health?.status === 'ok' ? 'Ready for field notes' : 'Checking connection'}</strong><small>Evidence-led guidance, grounded in your inputs.</small></div>
-       <Link href="/profile" className="side-profile" data-testid="link-profile"><div className="avatar">MS</div><div><strong>My profile</strong><small>Set up your field details</small></div><ChevronDown size={16} /></Link>
+       <AccountMenu onNavigate={() => setOpen(false)} />
     </aside>
     {open && <button className="sidebar-scrim" aria-label="Close navigation" onClick={() => setOpen(false)} data-testid="button-sidebar-scrim" />}
     <main className="main-shell">
@@ -87,9 +169,11 @@ function MetricCard({ label: name, value, detail, accent, icon: Icon }: { label:
 }
 
 function Dashboard() {
+  const { user } = useUser();
   const { data, isLoading, isError, refetch } = useGetDashboardSummary({ query: { queryKey: getGetDashboardSummaryQueryKey(), staleTime: 30_000 } });
   const summary = data;
-  return <AppShell><PageHeading eyebrow="FIELD OVERVIEW" title="Good morning, Morgan." description="Here’s what your fields are telling you today." action={<Link href="/advisory/new" className="button primary button-large" data-testid="link-dashboard-new"><Zap size={17} /> New advisory</Link>} />
+  const firstName = user?.firstName || user?.fullName?.split(/\s+/)[0] || 'there';
+  return <AppShell><PageHeading eyebrow="FIELD OVERVIEW" title={`Good morning, ${firstName}.`} description="Here’s what your fields are telling you today." action={<Link href="/advisory/new" className="button primary button-large" data-testid="link-dashboard-new"><Zap size={17} /> New advisory</Link>} />
     {isLoading ? <LoadingCards /> : isError ? <ErrorState onRetry={() => refetch()} /> : <div className="dashboard-grid">
       <section className="metrics-row">{[
         ['Advisories saved', summary?.totalAdvisories ?? 0, 'Across your growing season', 'gold', FileText],
@@ -196,11 +280,11 @@ function AuthPage({ mode }: { mode: 'login' | 'register' }) {
 }
 
 function SignInPage() {
-  return <div className="auth-page clerk-auth-page"><SignIn routing="path" path={`${basePath}/sign-in`} signUpUrl={`${basePath}/sign-up`} /></div>;
+  return <div className="clerk-auth-page"><div className="clerk-auth-brand"><Brand /><span className="eyebrow">YOUR FIELD DESK</span></div><SignIn routing="path" path={`${basePath}/sign-in`} signUpUrl={`${basePath}/sign-up`} /></div>;
 }
 
 function SignUpPage() {
-  return <div className="auth-page clerk-auth-page"><SignUp routing="path" path={`${basePath}/sign-up`} signInUrl={`${basePath}/sign-in`} /></div>;
+  return <div className="clerk-auth-page"><div className="clerk-auth-brand"><Brand /><span className="eyebrow">YOUR FIELD DESK</span></div><SignUp routing="path" path={`${basePath}/sign-up`} signInUrl={`${basePath}/sign-in`} /></div>;
 }
 
 function Landing() {
@@ -225,7 +309,21 @@ function Router() { return <Switch><Route path="/" component={HomeRoute} /><Rout
 function ClerkApp() {
   const [, setLocation] = useLocation();
   const stripBase = (path: string) => basePath && path.startsWith(basePath) ? path.slice(basePath.length) || '/' : path;
-  return <ClerkProvider publishableKey={clerkPubKey} proxyUrl={clerkProxyUrl} appearance={{ theme: shadcn, cssLayerName: 'clerk', options: { logoPlacement: 'inside' }, variables: { colorPrimary: '#2f6b4f', colorForeground: '#203126', colorMutedForeground: '#68766e', fontFamily: 'DM Sans', borderRadius: '0.75rem' } }} signInUrl={`${basePath}/sign-in`} signUpUrl={`${basePath}/sign-up`} routerPush={(to) => setLocation(stripBase(to))} routerReplace={(to) => setLocation(stripBase(to), { replace: true })}><Router /></ClerkProvider>;
+  return <ClerkProvider publishableKey={clerkPubKey} proxyUrl={clerkProxyUrl} appearance={clerkAppearance} signInUrl={`${basePath}/sign-in`} signUpUrl={`${basePath}/sign-up`} localization={{ signIn: { start: { title: 'Welcome back to AgriSmart', subtitle: 'Sign in to access your saved field notes' } }, signUp: { start: { title: 'Create your AgriSmart desk', subtitle: 'Keep every crop question in one place' } } }} routerPush={(to) => setLocation(stripBase(to))} routerReplace={(to) => setLocation(stripBase(to), { replace: true })}><ClerkQueryClientCacheInvalidator /><Router /></ClerkProvider>;
+}
+
+function ClerkQueryClientCacheInvalidator() {
+  const { addListener } = useClerk();
+  const previousUserId = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    const unsubscribe = addListener(({ user }) => {
+      const userId = user?.id ?? null;
+      if (previousUserId.current !== undefined && previousUserId.current !== userId) queryClient.clear();
+      previousUserId.current = userId;
+    });
+    return unsubscribe;
+  }, [addListener]);
+  return null;
 }
 
 function App() { return <QueryClientProvider client={queryClient}><TooltipProvider><WouterRouter base={basePath}><ClerkApp /></WouterRouter><Toaster /></TooltipProvider></QueryClientProvider>; }
