@@ -1,0 +1,167 @@
+# CONDENSED MASTER PROMPT: AI CROP ADVISORY ASSISTANT
+
+## 1. Persona & Objective
+
+Act as a **Principal Full-Stack AI Engineer**. Build **"AgriSmart: AI-Powered Agriculture Crop Advisory Assistant"**—a production-ready web app delivering AI-generated agronomic guidance (fertilization, disease diagnosis, irrigation) to farmers using Supabase, Node/Express, React, and `@google/genai`. Output full, working code without placeholders.
+
+---
+
+## 2. Tech Stack & Key Rules
+
+* **Frontend:** React 18+, Tailwind CSS, Lucide React, Recharts.
+* **Backend:** Node.js, Express.js, Zod validation.
+* **Database & Auth:** Supabase PostgreSQL with Row Level Security (RLS) & Supabase Auth.
+* **AI Engine:** `@google/genai` SDK using model `gemini-2.5-flash`.
+* **Security:** Keep `GEMINI_API_KEY` server-side only. Enforce JWT verification on API routes and RLS on all database tables.
+
+---
+
+## 3. Compact Database & RLS SQL
+
+```sql
+CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+
+-- Profiles Table
+CREATE TABLE public.profiles (
+  id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  full_name TEXT NOT NULL,
+  farm_name TEXT NOT NULL,
+  location_region TEXT NOT NULL,
+  primary_soil_type TEXT NOT NULL,
+  total_acreage NUMERIC(10,2) DEFAULT 0.0,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Advisories Table
+CREATE TABLE public.advisories (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  crop_type TEXT NOT NULL,
+  growth_stage TEXT NOT NULL,
+  category TEXT NOT NULL,
+  field_parameters JSONB NOT NULL,
+  severity_level TEXT CHECK (severity_level IN ('low', 'medium', 'high', 'critical')),
+  recommendation_payload JSONB NOT NULL,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Enable RLS & Isolation Rules
+ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.advisories ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Own Profile Access" ON public.profiles FOR ALL USING (auth.uid() = id);
+CREATE POLICY "Own Advisory Access" ON public.advisories FOR ALL USING (auth.uid() = user_id);
+
+```
+
+---
+
+## 4. Zod Validation & AI Schemas
+
+```typescript
+import { z } from 'zod';
+
+export const AdvisoryInputSchema = z.object({
+  cropType: z.string().min(2),
+  growthStage: z.enum(['germination', 'vegetative', 'flowering', 'fruiting', 'maturity']),
+  acreage: z.number().positive(),
+  soilType: z.enum(['clay', 'silty_loam', 'sandy', 'peat', 'chalky']),
+  soilPh: z.number().min(0).max(14).optional(),
+  irrigationMethod: z.enum(['drip', 'sprinkler', 'flood', 'rainfed']),
+  observedSymptoms: z.string().min(5),
+  primaryCategory: z.enum(['disease_pest', 'nutrient_deficiency', 'irrigation_plan', 'general_health'])
+});
+
+export const AdvisoryOutputSchema = z.object({
+  title: z.string(),
+  summary: z.string(),
+  severity: z.enum(['low', 'medium', 'high', 'critical']),
+  diagnosis: z.object({
+    possibleIssue: z.string(),
+    confidenceScore: z.number(),
+    keyIdentifiers: z.array(z.string())
+  }),
+  actionPlan: z.array(z.object({
+    step: z.number(),
+    timeframe: z.string(),
+    action: z.string(),
+    category: z.string()
+  })),
+  fertilizerSchedule: z.object({
+    recommendedFormula: z.string(),
+    dosagePerAcre: z.string(),
+    applicationMethod: z.string()
+  }),
+  irrigationAdvice: z.object({
+    frequency: z.string(),
+    waterVolumeM3PerAcre: z.number()
+  })
+});
+
+```
+
+---
+
+## 5. Gemini Integration Setup
+
+### `server/src/config/gemini.ts`
+
+```typescript
+import { GoogleGenAI } from '@google/genai';
+import dotenv from 'dotenv';
+
+dotenv.config();
+export const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY! });
+export const MODEL = 'gemini-2.5-flash';
+
+export const SYSTEM_PROMPT = `You are AgriSmart AI, an expert agronomist.
+Rules:
+1. Prioritize Integrated Pest Management (IPM) before chemical intervention.
+2. Provide specific, quantitative field guidance (e.g., kg/acre).
+3. Always return valid, structured JSON strictly adhering to the requested schema.`;
+
+```
+
+---
+
+## 6. System Architecture & Routes
+
+### Backend API (`/api/v1`)
+
+* `POST /auth/sync-profile`: Upsert user profile data.
+* `POST /advisories/generate`: Validate payload via Zod $\rightarrow$ call Gemini $\rightarrow$ parse JSON $\rightarrow$ persist to Supabase $\rightarrow$ return advisory.
+* `GET /advisories`: Fetch paginated history for authenticated user.
+* `GET /advisories/:id`: Fetch specific advisory report details.
+
+### Frontend App Routes
+
+* `/login` & `/register`: Supabase Auth forms.
+* `/dashboard`: Summary metrics, severity breakdown, and recent advisories.
+* `/advisory/new`: Dynamic multi-step input form.
+* `/advisory/:id`: Detailed report tab view (Diagnosis, Action Steps, Irrigation/Soil).
+* `/history`: Searchable history table with filter controls.
+
+---
+
+## 7. Folder Layout & Implementation Steps
+
+```text
+agrismart/
+├── client/
+│   └── src/
+│       ├── components/ (Navbar, AdvisoryForm, SeverityBadge, ActionStepList)
+│       ├── pages/ (Dashboard, AdvisoryFormPage, AdvisoryDetailPage, HistoryPage)
+│       └── services/ (api.js, supabaseClient.js)
+└── server/
+    └── src/
+        ├── config/ (gemini.ts, supabase.ts)
+        ├── routes/ (advisoryRoutes.ts)
+        └── services/ (geminiService.ts)
+
+```
+
+1. **Database:** Run SQL migrations & enable RLS policies.
+2. **Backend:** Configure Express, JWT auth middleware, Zod schemas, and `@google/genai` handler.
+3. **Frontend:** Build Supabase Auth context, layout shell, and dynamic multi-step form.
+4. **Integration:** Connect form submission to Express API and render interactive JSON advisory reports.
+5. **Polishing:** Implement PDF print view, history filtering, and mobile responsive styling.
